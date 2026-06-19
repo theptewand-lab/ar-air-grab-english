@@ -1,0 +1,1063 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#b71c1c" />
+  <title>AR Air Grab English Match</title>
+
+  <style>
+    :root {
+      --red: #b71c1c;
+      --red2: #e53935;
+      --yellow: #ffd54f;
+      --green: #76ff03;
+      --blue: #40c4ff;
+      --dark: rgba(0,0,0,.74);
+      --glass: rgba(255,255,255,.15);
+      --white: #fff;
+      --ink: #222;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #111;
+      color: white;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+    }
+
+    #video {
+      display: none;
+    }
+
+    #cameraCanvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100svh;
+      background: #111;
+      object-fit: cover;
+      z-index: 1;
+    }
+
+    #fallbackBg {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      background:
+        radial-gradient(circle at 18% 16%, rgba(255, 213, 79, .35), transparent 28%),
+        radial-gradient(circle at 82% 26%, rgba(229, 57, 53, .33), transparent 28%),
+        radial-gradient(circle at 50% 92%, rgba(64, 196, 255, .20), transparent 30%),
+        linear-gradient(135deg, #4a0b0b, #111);
+    }
+
+    .hud {
+      position: fixed;
+      top: max(10px, env(safe-area-inset-top));
+      left: 10px;
+      right: 10px;
+      z-index: 30;
+      display: grid;
+      grid-template-columns: 1fr auto auto;
+      gap: 8px;
+      pointer-events: none;
+    }
+
+    .pill {
+      min-height: 42px;
+      padding: 9px 12px;
+      border-radius: 999px;
+      background: var(--dark);
+      backdrop-filter: blur(10px);
+      font-weight: 850;
+      font-size: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      box-shadow: 0 8px 24px rgba(0,0,0,.26);
+    }
+
+    .missionTitle {
+      justify-content: flex-start;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    #arLayer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .object {
+      position: absolute;
+      width: 86px;
+      height: 86px;
+      border-radius: 28px;
+      border: 2px solid rgba(255,255,255,.48);
+      background: rgba(255,255,255,.19);
+      backdrop-filter: blur(7px);
+      box-shadow: 0 14px 38px rgba(0,0,0,.38);
+      display: grid;
+      place-items: center;
+      font-size: 52px;
+      transition: transform .12s, opacity .25s, border-color .15s, background .15s, box-shadow .15s;
+      animation: floaty 2.6s ease-in-out infinite;
+      pointer-events: auto;
+    }
+
+    .object.hover {
+      border-color: var(--blue);
+      background: rgba(64,196,255,.25);
+      transform: scale(1.08);
+    }
+
+    .object.grabbed {
+      animation: none;
+      border-color: var(--yellow);
+      background: rgba(255,213,79,.35);
+      transform: scale(1.15);
+      z-index: 50;
+      box-shadow: 0 18px 48px rgba(0,0,0,.52);
+    }
+
+    .object.matched {
+      opacity: 0;
+      transform: scale(.1) rotate(22deg);
+    }
+
+    @keyframes floaty {
+      0% { translate: 0 0; }
+      50% { translate: 0 -13px; }
+      100% { translate: 0 0; }
+    }
+
+    #handCursor {
+      position: fixed;
+      z-index: 35;
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      border: 3px solid var(--blue);
+      background: rgba(64,196,255,.18);
+      box-shadow: 0 0 24px rgba(64,196,255,.55);
+      transform: translate(-50%, -50%);
+      display: none;
+      pointer-events: none;
+    }
+
+    #handCursor.pinching {
+      width: 44px;
+      height: 44px;
+      border-color: var(--yellow);
+      background: rgba(255,213,79,.28);
+      box-shadow: 0 0 30px rgba(255,213,79,.70);
+    }
+
+    #bottomPanel {
+      position: fixed;
+      left: 10px;
+      right: 10px;
+      bottom: max(10px, env(safe-area-inset-bottom));
+      z-index: 25;
+      background: var(--dark);
+      border: 1px solid rgba(255,255,255,.18);
+      border-radius: 26px;
+      padding: 14px;
+      backdrop-filter: blur(10px);
+      box-shadow: 0 -12px 32px rgba(0,0,0,.35);
+      pointer-events: auto;
+    }
+
+    #instruction {
+      text-align: center;
+      font-size: 15px;
+      line-height: 1.45;
+      font-weight: 850;
+      margin-bottom: 8px;
+    }
+
+    #message {
+      min-height: 28px;
+      text-align: center;
+      font-weight: 950;
+      font-size: 15px;
+      margin: 6px 0 9px;
+      color: var(--yellow);
+    }
+
+    .dropGrid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      max-height: 190px;
+      overflow-y: auto;
+      padding: 2px;
+    }
+
+    .dropZone {
+      border: 2px dashed rgba(255,255,255,.38);
+      border-radius: 18px;
+      padding: 11px 9px;
+      min-height: 56px;
+      background: rgba(255,255,255,.92);
+      color: var(--ink);
+      font-size: 15px;
+      font-weight: 950;
+      line-height: 1.2;
+      display: grid;
+      place-items: center;
+      text-align: center;
+      transition: background .15s, border-color .15s, transform .15s, opacity .15s;
+    }
+
+    .dropZone.hover {
+      background: #fff8d6;
+      border-color: var(--yellow);
+      transform: scale(1.03);
+    }
+
+    .dropZone.matched {
+      background: rgba(118,255,3,.86);
+      border-color: var(--green);
+      opacity: .75;
+      text-decoration: line-through;
+    }
+
+    #speakingBox {
+      display: none;
+      margin-top: 10px;
+      border-radius: 18px;
+      padding: 11px;
+      background: var(--glass);
+      border: 1px solid rgba(255,255,255,.16);
+      line-height: 1.45;
+      font-size: 14px;
+    }
+
+    #nextSetBtn {
+      display: none;
+      width: 100%;
+      margin-top: 10px;
+      border: none;
+      border-radius: 18px;
+      padding: 13px;
+      font-weight: 950;
+      font-size: 16px;
+      background: var(--yellow);
+      color: var(--ink);
+      cursor: pointer;
+    }
+
+    .screen {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      padding: 24px;
+      text-align: center;
+      background:
+        radial-gradient(circle at 18% 13%, rgba(255,213,79,.45), transparent 30%),
+        radial-gradient(circle at 82% 28%, rgba(255,255,255,.18), transparent 23%),
+        linear-gradient(135deg, #8b0000, #e53935 56%, #ff8a65);
+    }
+
+    .card {
+      width: min(560px, 100%);
+      border-radius: 30px;
+      background: rgba(0,0,0,.38);
+      border: 1px solid rgba(255,255,255,.22);
+      backdrop-filter: blur(10px);
+      box-shadow: 0 20px 55px rgba(0,0,0,.28);
+      padding: 22px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: clamp(28px, 8vw, 44px);
+      line-height: 1.08;
+    }
+
+    .subtitle {
+      margin: 0 auto 14px;
+      font-size: 17px;
+      line-height: 1.55;
+      max-width: 500px;
+    }
+
+    .guideBox {
+      margin-top: 12px;
+      text-align: left;
+      background: rgba(255,255,255,.10);
+      border: 1px solid rgba(255,255,255,.22);
+      border-radius: 18px;
+      padding: 12px;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .inputRow {
+      display: grid;
+      gap: 10px;
+      margin-top: 12px;
+    }
+
+    input {
+      width: 100%;
+      border: 0;
+      border-radius: 18px;
+      padding: 14px;
+      font-size: 16px;
+      text-align: center;
+      font-weight: 750;
+      user-select: text;
+    }
+
+    .primaryBtn, .secondaryBtn {
+      width: 100%;
+      border: 0;
+      border-radius: 999px;
+      padding: 15px 20px;
+      font-size: 17px;
+      font-weight: 950;
+      cursor: pointer;
+    }
+
+    .primaryBtn {
+      margin-top: 12px;
+      background: white;
+      color: var(--red);
+    }
+
+    .secondaryBtn {
+      margin-top: 10px;
+      background: var(--yellow);
+      color: var(--ink);
+    }
+
+    .tiny {
+      margin-top: 12px;
+      font-size: 12px;
+      opacity: .92;
+      line-height: 1.4;
+    }
+
+    #endScreen {
+      display: none;
+    }
+
+    #loading {
+      display: none;
+      margin-top: 12px;
+      font-size: 14px;
+      color: #fff8d6;
+      font-weight: 800;
+    }
+
+    @media (max-width: 390px) {
+      .object {
+        width: 70px;
+        height: 70px;
+        font-size: 42px;
+      }
+
+      .dropZone {
+        font-size: 14px;
+        min-height: 50px;
+        padding: 9px 7px;
+      }
+
+      #bottomPanel {
+        padding: 12px;
+      }
+    }
+
+    @media (orientation: landscape) and (max-height: 540px) {
+      .dropGrid {
+        grid-template-columns: repeat(4, 1fr);
+        max-height: 110px;
+      }
+
+      .object {
+        width: 66px;
+        height: 66px;
+        font-size: 40px;
+      }
+
+      #instruction {
+        display: none;
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div id="fallbackBg"></div>
+  <video id="video" autoplay playsinline muted></video>
+  <canvas id="cameraCanvas"></canvas>
+
+  <div id="handCursor"></div>
+
+  <div class="hud">
+    <div class="pill missionTitle" id="missionTitle">AR Air Grab English Match</div>
+    <div class="pill" id="scoreBox">0 คะแนน</div>
+    <div class="pill" id="timerBox">03:00</div>
+  </div>
+
+  <main id="arLayer"></main>
+
+  <section id="bottomPanel">
+    <div id="instruction">ใช้กล้องหน้า: จีบนิ้วโป้ง+นิ้วชี้เพื่อ “จับ” สิ่งของ แล้วขยับมือไปวางบนคำตอบ</div>
+    <div id="message">ยกมือขึ้นหน้ากล้อง แล้วจีบนิ้วเพื่อจับวัตถุ</div>
+    <div class="dropGrid" id="dropGrid"></div>
+
+    <div id="speakingBox">
+      <strong>Speaking Challenge</strong>
+      <div id="speakingPrompt"></div>
+    </div>
+
+    <button id="nextSetBtn" onclick="nextSet()">Next Mission Set</button>
+  </section>
+
+  <section class="screen" id="startScreen">
+    <div class="card">
+      <h1>AR Air Grab English Match</h1>
+      <p class="subtitle">
+        เกมจับอากาศ: เปิดกล้องหน้า แล้วใช้มือจับสิ่งของลอยไปวางบนวลีภาษาอังกฤษ
+      </p>
+
+      <div class="guideBox">
+        <b>วิธีเล่น</b><br>
+        1) เปิดกล้องหน้าและยกมือให้เห็นชัด<br>
+        2) เอาปลายนิ้วชี้ไปใกล้สิ่งของ<br>
+        3) จีบนิ้วโป้ง + นิ้วชี้ = จับวัตถุ<br>
+        4) ขยับมือไปที่การ์ดคำตอบ แล้วปล่อยนิ้ว = วาง<br>
+        5) ตอบถูกแล้วอ่านประโยค Speaking Challenge
+      </div>
+
+      <div class="inputRow">
+        <input id="studentName" placeholder="ชื่อกลุ่ม / ชื่อนักเรียน" autocomplete="off" />
+        <input id="studentClass" placeholder="ชั้น / ห้อง / เลขที่ เช่น ม.6/1 เลขที่ 12" autocomplete="off" />
+      </div>
+
+      <button class="primaryBtn" onclick="startGame()">Start Hand Tracking</button>
+      <div id="loading">กำลังโหลดระบบจับมือ...</div>
+
+      <div class="tiny">
+        แนะนำใช้ Chrome / Safari รุ่นใหม่ เปิดผ่าน HTTPS เช่น Netlify และให้แสงสว่างพอ
+      </div>
+    </div>
+  </section>
+
+  <section class="screen" id="endScreen">
+    <div class="card">
+      <h1>Mission Complete!</h1>
+      <p class="subtitle" id="finalResult"></p>
+      <button class="secondaryBtn" onclick="copyResult()">Copy Result</button>
+      <button class="primaryBtn" onclick="location.reload()">Play Again</button>
+      <p class="tiny" id="copyMsg"></p>
+    </div>
+  </section>
+
+  <script type="module">
+    import {
+      HandLandmarker,
+      FilesetResolver,
+      DrawingUtils
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18";
+
+    const missionSets = [
+      [
+        { id: "laptop", emoji: "💻", phrase: "study online", sentence: "I use a laptop to study online." },
+        { id: "passport", emoji: "🛂", phrase: "travel abroad", sentence: "I want to travel abroad to improve my English." },
+        { id: "resume", emoji: "📄", phrase: "apply for a job", sentence: "I need a resume to apply for a job." },
+        { id: "microphone", emoji: "🎤", phrase: "give a presentation", sentence: "I use a microphone to give a presentation confidently." }
+      ],
+      [
+        { id: "scholarship", emoji: "🎓", phrase: "get a scholarship", sentence: "I want to get a scholarship to study at university." },
+        { id: "suitcase", emoji: "🧳", phrase: "go on a trip", sentence: "I pack my suitcase before I go on a trip." },
+        { id: "trophy", emoji: "🏆", phrase: "win a competition", sentence: "I hope to win a competition in the future." },
+        { id: "calendar", emoji: "📅", phrase: "make a schedule", sentence: "I use a calendar to make a schedule." }
+      ],
+      [
+        { id: "camera", emoji: "📷", phrase: "record a video", sentence: "I use a camera to record a video for my project." },
+        { id: "certificate", emoji: "📜", phrase: "complete a course", sentence: "I will get a certificate when I complete a course." },
+        { id: "university", emoji: "🏫", phrase: "continue my education", sentence: "I want to continue my education at university." },
+        { id: "interview", emoji: "🧑‍💼", phrase: "answer questions confidently", sentence: "In an interview, I should answer questions confidently." }
+      ]
+    ];
+
+    let handLandmarker = null;
+    let runningMode = "VIDEO";
+    let lastVideoTime = -1;
+    let drawingUtils = null;
+
+    let currentSetIndex = 0;
+    let matchedCount = 0;
+    let score = 0;
+    let mistakes = 0;
+    let totalMatches = missionSets.flat().length;
+    let playerName = "Player";
+    let playerClass = "-";
+    let timer = 180;
+    let timerInterval = null;
+    let gameStarted = false;
+
+    let isPinching = false;
+    let wasPinching = false;
+    let pinchX = 0;
+    let pinchY = 0;
+    let heldObject = null;
+    let hoverObject = null;
+    let hoverZone = null;
+    let noHandCounter = 0;
+
+    const video = document.getElementById("video");
+    const canvas = document.getElementById("cameraCanvas");
+    const ctx = canvas.getContext("2d");
+    const cursor = document.getElementById("handCursor");
+    const arLayer = document.getElementById("arLayer");
+    const dropGrid = document.getElementById("dropGrid");
+    const message = document.getElementById("message");
+    const scoreBox = document.getElementById("scoreBox");
+    const timerBox = document.getElementById("timerBox");
+    const missionTitle = document.getElementById("missionTitle");
+    const speakingBox = document.getElementById("speakingBox");
+    const speakingPrompt = document.getElementById("speakingPrompt");
+    const nextSetBtn = document.getElementById("nextSetBtn");
+    const loading = document.getElementById("loading");
+
+    window.startGame = startGame;
+    window.nextSet = nextSet;
+    window.copyResult = copyResult;
+
+    async function setupHandLandmarker() {
+      const filesetResolver = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.18/wasm"
+      );
+
+      handLandmarker = await HandLandmarker.createFromOptions(filesetResolver, {
+        baseOptions: {
+          modelAssetPath:
+            "https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task",
+          delegate: "GPU"
+        },
+        runningMode,
+        numHands: 1,
+        minHandDetectionConfidence: 0.55,
+        minHandPresenceConfidence: 0.55,
+        minTrackingConfidence: 0.55
+      });
+
+      drawingUtils = new DrawingUtils(ctx);
+    }
+
+    async function startCamera() {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        video: {
+          facingMode: "user",
+          width: { ideal: 1280 },
+          height: { ideal: 720 }
+        },
+        audio: false
+      });
+
+      video.srcObject = stream;
+
+      await new Promise(resolve => {
+        video.onloadedmetadata = () => resolve();
+      });
+
+      await video.play();
+    }
+
+    async function startGame() {
+      try {
+        loading.style.display = "block";
+        playerName = document.getElementById("studentName").value.trim() || "Player";
+        playerClass = document.getElementById("studentClass").value.trim() || "-";
+
+        await setupHandLandmarker();
+        await startCamera();
+
+        document.getElementById("startScreen").style.display = "none";
+        loading.style.display = "none";
+
+        gameStarted = true;
+        resizeCanvas();
+        renderSet();
+        startTimer();
+        requestAnimationFrame(loop);
+      } catch (error) {
+        console.error(error);
+        loading.style.display = "none";
+        alert("เปิดระบบจับมือไม่ได้ กรุณาเปิดผ่าน HTTPS/Netlify และอนุญาตกล้อง หรือเปลี่ยนเบราว์เซอร์");
+      }
+    }
+
+    function resizeCanvas() {
+      canvas.width = window.innerWidth * devicePixelRatio;
+      canvas.height = window.innerHeight * devicePixelRatio;
+      ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    }
+
+    function startTimer() {
+      updateTimerDisplay();
+      timerInterval = setInterval(() => {
+        if (!gameStarted) return;
+        timer--;
+        updateTimerDisplay();
+        if (timer <= 0) endGame();
+      }, 1000);
+    }
+
+    function updateTimerDisplay() {
+      const minutes = String(Math.floor(timer / 60)).padStart(2, "0");
+      const seconds = String(timer % 60).padStart(2, "0");
+      timerBox.textContent = `${minutes}:${seconds}`;
+    }
+
+    async function loop() {
+      if (!gameStarted) return;
+
+      drawMirroredCamera();
+
+      if (video.currentTime !== lastVideoTime && handLandmarker) {
+        lastVideoTime = video.currentTime;
+        const results = handLandmarker.detectForVideo(video, performance.now());
+        handleHandResults(results);
+      }
+
+      requestAnimationFrame(loop);
+    }
+
+    function drawMirroredCamera() {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+
+      ctx.save();
+      ctx.clearRect(0, 0, w, h);
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+
+      const videoRatio = video.videoWidth / video.videoHeight;
+      const canvasRatio = w / h;
+
+      let drawW, drawH, dx, dy;
+      if (videoRatio > canvasRatio) {
+        drawH = h;
+        drawW = h * videoRatio;
+        dx = (w - drawW) / 2;
+        dy = 0;
+      } else {
+        drawW = w;
+        drawH = w / videoRatio;
+        dx = 0;
+        dy = (h - drawH) / 2;
+      }
+
+      ctx.drawImage(video, dx, dy, drawW, drawH);
+      ctx.restore();
+    }
+
+    function handleHandResults(results) {
+      clearHover();
+
+      if (!results.landmarks || results.landmarks.length === 0) {
+        noHandCounter++;
+        cursor.style.display = "none";
+
+        if (heldObject && noHandCounter > 15) {
+          releaseHeldObject(false);
+        }
+
+        if (noHandCounter > 35) {
+          message.textContent = "ไม่เจอมือ ลองยกมือให้ชัดและให้แสงสว่างพอ";
+          message.style.color = "#ffcc80";
+        }
+
+        wasPinching = false;
+        return;
+      }
+
+      noHandCounter = 0;
+
+      const landmarks = results.landmarks[0];
+
+      drawHandSkeletonMirrored(landmarks);
+
+      const indexTip = landmarks[8];
+      const thumbTip = landmarks[4];
+
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+
+      const indexX = (1 - indexTip.x) * w;
+      const indexY = indexTip.y * h;
+      const thumbX = (1 - thumbTip.x) * w;
+      const thumbY = thumbTip.y * h;
+
+      pinchX = (indexX + thumbX) / 2;
+      pinchY = (indexY + thumbY) / 2;
+
+      const pinchDistance = Math.hypot(indexX - thumbX, indexY - thumbY);
+      isPinching = pinchDistance < 46;
+
+      cursor.style.display = "block";
+      cursor.style.left = `${pinchX}px`;
+      cursor.style.top = `${pinchY}px`;
+      cursor.classList.toggle("pinching", isPinching);
+
+      if (isPinching && !wasPinching) {
+        grabAt(pinchX, pinchY);
+      }
+
+      if (isPinching && heldObject) {
+        moveHeldObject(pinchX, pinchY);
+        updateDropHover(pinchX, pinchY);
+      }
+
+      if (!isPinching && wasPinching) {
+        if (heldObject) {
+          dropHeldObject(pinchX, pinchY);
+        }
+      }
+
+      if (!isPinching && !heldObject) {
+        updateObjectHover(indexX, indexY);
+        message.textContent = "เอานิ้วชี้ไปใกล้วัตถุ แล้วจีบนิ้วเพื่อจับ";
+        message.style.color = "var(--yellow)";
+      }
+
+      wasPinching = isPinching;
+    }
+
+    function drawHandSkeletonMirrored(landmarks) {
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+
+      const points = landmarks.map(l => ({
+        x: (1 - l.x) * w,
+        y: l.y * h
+      }));
+
+      const connections = [
+        [0,1],[1,2],[2,3],[3,4],
+        [0,5],[5,6],[6,7],[7,8],
+        [5,9],[9,10],[10,11],[11,12],
+        [9,13],[13,14],[14,15],[15,16],
+        [13,17],[17,18],[18,19],[19,20],
+        [0,17]
+      ];
+
+      ctx.save();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(64,196,255,.95)";
+      ctx.fillStyle = "rgba(255,213,79,.95)";
+
+      connections.forEach(([a,b]) => {
+        ctx.beginPath();
+        ctx.moveTo(points[a].x, points[a].y);
+        ctx.lineTo(points[b].x, points[b].y);
+        ctx.stroke();
+      });
+
+      points.forEach((p, i) => {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, i === 4 || i === 8 ? 6 : 4, 0, Math.PI * 2);
+        ctx.fill();
+      });
+
+      ctx.restore();
+    }
+
+    function renderSet() {
+      matchedCount = 0;
+      heldObject = null;
+      hoverObject = null;
+      hoverZone = null;
+
+      speakingBox.style.display = "none";
+      nextSetBtn.style.display = "none";
+
+      const set = missionSets[currentSetIndex];
+      missionTitle.textContent = `Mission Set ${currentSetIndex + 1}: Air Grab`;
+      message.textContent = "ยกมือขึ้นหน้ากล้อง แล้วจีบนิ้วเพื่อจับวัตถุ";
+      message.style.color = "var(--yellow)";
+
+      arLayer.innerHTML = "";
+      dropGrid.innerHTML = "";
+
+      const positions = getPositions(set.length);
+      const shuffledObjects = shuffle([...set]);
+      const shuffledPhrases = shuffle([...set]);
+
+      shuffledObjects.forEach((item, index) => {
+        const obj = document.createElement("div");
+        obj.className = "object";
+        obj.textContent = item.emoji;
+        obj.dataset.id = item.id;
+        obj.dataset.phrase = item.phrase;
+        obj.dataset.sentence = item.sentence;
+        obj.dataset.homeLeft = positions[index].left;
+        obj.dataset.homeTop = positions[index].top;
+        obj.style.left = positions[index].left;
+        obj.style.top = positions[index].top;
+        obj.style.animationDelay = `${index * .24}s`;
+        arLayer.appendChild(obj);
+      });
+
+      shuffledPhrases.forEach(item => {
+        const zone = document.createElement("div");
+        zone.className = "dropZone";
+        zone.textContent = item.phrase;
+        zone.dataset.id = item.id;
+        dropGrid.appendChild(zone);
+      });
+
+      updateScore();
+    }
+
+    function getPositions(count) {
+      const isLandscape = window.innerWidth > window.innerHeight;
+
+      if (isLandscape) {
+        return [
+          { left: "12vw", top: "22svh" },
+          { left: "35vw", top: "16svh" },
+          { left: "58vw", top: "22svh" },
+          { left: "78vw", top: "34svh" }
+        ].slice(0, count);
+      }
+
+      return [
+        { left: "10vw", top: "17svh" },
+        { left: "62vw", top: "19svh" },
+        { left: "18vw", top: "36svh" },
+        { left: "60vw", top: "39svh" }
+      ].slice(0, count);
+    }
+
+    function grabAt(x, y) {
+      const objects = [...document.querySelectorAll(".object:not(.matched)")];
+      let nearest = null;
+      let bestDistance = Infinity;
+
+      for (const obj of objects) {
+        const rect = obj.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const d = Math.hypot(x - cx, y - cy);
+
+        if (d < bestDistance) {
+          bestDistance = d;
+          nearest = obj;
+        }
+      }
+
+      if (nearest && bestDistance < 92) {
+        heldObject = nearest;
+        heldObject.classList.add("grabbed");
+        message.textContent = `จับ ${heldObject.textContent} แล้ว ขยับมือไปที่คำตอบ`;
+        message.style.color = "var(--yellow)";
+      }
+    }
+
+    function moveHeldObject(x, y) {
+      if (!heldObject) return;
+      heldObject.style.left = `${x - heldObject.offsetWidth / 2}px`;
+      heldObject.style.top = `${y - heldObject.offsetHeight / 2}px`;
+    }
+
+    function dropHeldObject(x, y) {
+      const zone = getDropZoneAt(x, y);
+
+      if (zone && !zone.classList.contains("matched")) {
+        handleDrop(heldObject, zone);
+      } else {
+        releaseHeldObject(false);
+        message.textContent = "ยังไม่ได้วางบนคำตอบ ลองจับใหม่อีกครั้ง";
+        message.style.color = "#ffcc80";
+      }
+    }
+
+    function handleDrop(obj, zone) {
+      if (zone.dataset.id === obj.dataset.id) {
+        score += 10;
+        matchedCount++;
+
+        obj.classList.add("matched");
+        obj.classList.remove("grabbed");
+
+        zone.classList.add("matched");
+        zone.textContent = `${obj.textContent}  ${zone.textContent}`;
+
+        message.textContent = "Correct! Great job!";
+        message.style.color = "var(--green)";
+
+        speakingBox.style.display = "block";
+        speakingPrompt.innerHTML = `
+          พูดประโยคนี้ให้เพื่อน/ครูฟัง:<br>
+          <strong>${obj.dataset.sentence}</strong>
+        `;
+
+        heldObject = null;
+
+        if (matchedCount >= missionSets[currentSetIndex].length) {
+          if (currentSetIndex >= missionSets.length - 1) {
+            setTimeout(endGame, 900);
+          } else {
+            nextSetBtn.style.display = "block";
+            message.textContent = "ครบชุดนี้แล้ว กด Next Mission Set";
+          }
+        }
+      } else {
+        mistakes++;
+        score = Math.max(0, score - 2);
+        releaseHeldObject(false);
+        message.textContent = "Try again. วางผิดช่องนะครับ";
+        message.style.color = "#ff8a80";
+      }
+
+      clearHover();
+      updateScore();
+    }
+
+    function releaseHeldObject(matched) {
+      if (!heldObject) return;
+
+      heldObject.classList.remove("grabbed");
+      if (!matched) {
+        heldObject.style.left = heldObject.dataset.homeLeft;
+        heldObject.style.top = heldObject.dataset.homeTop;
+      }
+      heldObject = null;
+      clearHover();
+    }
+
+    function updateObjectHover(x, y) {
+      if (hoverObject) hoverObject.classList.remove("hover");
+      hoverObject = null;
+
+      const objects = [...document.querySelectorAll(".object:not(.matched)")];
+      for (const obj of objects) {
+        const rect = obj.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top + rect.height / 2;
+        const d = Math.hypot(x - cx, y - cy);
+
+        if (d < 72) {
+          hoverObject = obj;
+          obj.classList.add("hover");
+          break;
+        }
+      }
+    }
+
+    function updateDropHover(x, y) {
+      clearDropHover();
+      const zone = getDropZoneAt(x, y);
+      if (zone) {
+        hoverZone = zone;
+        zone.classList.add("hover");
+      }
+    }
+
+    function getDropZoneAt(x, y) {
+      const zones = [...document.querySelectorAll(".dropZone:not(.matched)")];
+      return zones.find(zone => {
+        const rect = zone.getBoundingClientRect();
+        return x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+      });
+    }
+
+    function clearDropHover() {
+      document.querySelectorAll(".dropZone").forEach(z => z.classList.remove("hover"));
+      hoverZone = null;
+    }
+
+    function clearHover() {
+      if (hoverObject) hoverObject.classList.remove("hover");
+      hoverObject = null;
+      clearDropHover();
+    }
+
+    function nextSet() {
+      currentSetIndex++;
+      renderSet();
+    }
+
+    function updateScore() {
+      scoreBox.textContent = `${score} คะแนน`;
+    }
+
+    function endGame() {
+      if (!gameStarted) return;
+      gameStarted = false;
+      clearInterval(timerInterval);
+
+      const completed = document.querySelectorAll(".dropZone.matched").length;
+      const maxScore = totalMatches * 10;
+
+      document.getElementById("finalResult").innerHTML = `
+        <strong>${playerName}</strong><br>
+        ${playerClass}<br><br>
+        Score: <strong>${score} / ${maxScore}</strong><br>
+        Completed: <strong>${completed} / ${totalMatches}</strong><br>
+        Mistakes: <strong>${mistakes}</strong><br><br>
+        Final Speaking:<br>
+        <strong>If I believe in myself, I can create my future.</strong>
+      `;
+
+      document.getElementById("endScreen").style.display = "flex";
+    }
+
+    function copyResult() {
+      const text = [
+        "AR Air Grab English Match",
+        `Name/Group: ${playerName}`,
+        `Class/No.: ${playerClass}`,
+        `Score: ${score} / ${totalMatches * 10}`,
+        `Mistakes: ${mistakes}`,
+        "Final Speaking: If I believe in myself, I can create my future."
+      ].join("\n");
+
+      if (navigator.clipboard) {
+        navigator.clipboard.writeText(text).then(() => {
+          document.getElementById("copyMsg").textContent = "คัดลอกผลคะแนนแล้ว";
+        }).catch(() => {
+          document.getElementById("copyMsg").textContent = "คัดลอกไม่ได้ ให้แคปหน้าจอผลคะแนนแทน";
+        });
+      } else {
+        document.getElementById("copyMsg").textContent = "ให้แคปหน้าจอผลคะแนนแทน";
+      }
+    }
+
+    function shuffle(array) {
+      return array
+        .map(value => ({ value, sort: Math.random() }))
+        .sort((a, b) => a.sort - b.sort)
+        .map(({ value }) => value);
+    }
+
+    window.addEventListener("resize", () => {
+      resizeCanvas();
+      if (gameStarted && !heldObject) renderSet();
+    });
+  </script>
+</body>
+</html>
